@@ -1,6 +1,7 @@
 package confluence
 
 import (
+	"context"
 	"fmt"
 )
 
@@ -43,36 +44,39 @@ type Version struct {
 	Number int `json:"number,omitempty"`
 }
 
-func (c *Client) CreateContent(content *Content) (*Content, error) {
+func (c *Client) CreateContent(ctx context.Context, content *Content) (*Content, error) {
 	var response Content
-	if err := c.Post("/rest/api/content", content, &response); err != nil {
+	if err := c.Post(ctx, "/rest/api/content", content, &response); err != nil {
 		return nil, err
 	}
 	return &response, nil
 }
 
-func (c *Client) GetContent(id string) (*Content, error) {
+func (c *Client) GetContent(ctx context.Context, id string) (*Content, error) {
 	var response Content
 	path := fmt.Sprintf("/rest/api/content/%s?expand=space,body.storage,version,ancestors", id)
-	if err := c.Get(path, &response); err != nil {
+	if err := c.Get(ctx, path, &response); err != nil {
 		return nil, err
 	}
 	return &response, nil
 }
 
-func (c *Client) UpdateContent(content *Content) (*Content, error) {
+func (c *Client) UpdateContent(ctx context.Context, content *Content) (*Content, error) {
 	var response Content
+	if content.Version == nil {
+		return nil, fmt.Errorf("updating content %s: current version is unknown", content.Id)
+	}
 	content.Version.Number++
 	path := fmt.Sprintf("/rest/api/content/%s", content.Id)
-	if err := c.Put(path, content, &response); err != nil {
+	if err := c.Put(ctx, path, content, &response); err != nil {
 		return nil, err
 	}
 	return &response, nil
 }
 
-func (c *Client) DeleteContent(id string) error {
+func (c *Client) DeleteContent(ctx context.Context, id string) error {
 	path := fmt.Sprintf("/rest/api/content/%s", id)
-	if err := c.Delete(path); err != nil {
+	if err := c.Delete(ctx, path); err != nil {
 		return err
 	}
 	return nil

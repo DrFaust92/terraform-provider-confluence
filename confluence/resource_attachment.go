@@ -1,15 +1,18 @@
 package confluence
 
 import (
+	"context"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceAttachment() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceAttachmentCreate,
-		Read:   resourceAttachmentRead,
-		Update: resourceAttachmentUpdate,
-		Delete: resourceAttachmentDelete,
+		CreateContext: resourceAttachmentCreate,
+		ReadContext:   resourceAttachmentRead,
+		UpdateContext: resourceAttachmentUpdate,
+		DeleteContext: resourceAttachmentDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -40,57 +43,63 @@ func resourceAttachment() *schema.Resource {
 	}
 }
 
-func resourceAttachmentCreate(d *schema.ResourceData, m interface{}) error {
+func resourceAttachmentCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
 	attachmentRequest := attachmentFromResourceData(d)
 	pageId := d.Get("page").(string)
 	data := d.Get("data").(string)
-	attachmentResponse, err := client.CreateAttachment(attachmentRequest, data, pageId)
+	attachmentResponse, err := client.CreateAttachment(ctx, attachmentRequest, data, pageId)
 	if err != nil {
-		return err
+		return diag.Errorf("creating attachment %q on page %s: %s", attachmentRequest.Title, pageId, err)
 	}
 	d.SetId(attachmentResponse.Id)
-	return resourceAttachmentRead(d, m)
+	tflog.Info(ctx, "Created Confluence attachment", map[string]any{"id": d.Id(), "page": pageId})
+	return resourceAttachmentRead(ctx, d, m)
 }
 
-func resourceAttachmentRead(d *schema.ResourceData, m interface{}) error {
+func resourceAttachmentRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
-	attachmentResponse, err := client.GetAttachment(d.Id())
+	attachmentResponse, err := client.GetAttachment(ctx, d.Id())
 	if err != nil {
-		d.SetId("")
-		return err
+		if isNotFound(err) && !d.IsNewResource() {
+			tflog.Warn(ctx, "Confluence attachment not found, removing from state", map[string]any{"id": d.Id()})
+			d.SetId("")
+			return nil
+		}
+		return diag.Errorf("reading attachment %s: %s", d.Id(), err)
 	}
-	attachmentData, err := client.GetAttachmentBody(attachmentResponse)
+	attachmentData, err := client.GetAttachmentBody(ctx, attachmentResponse)
 	if err != nil {
-		d.SetId("")
-		return err
+		return diag.Errorf("downloading attachment %s: %s", d.Id(), err)
 	}
 	err = d.Set("data", attachmentData)
 	if err != nil {
-		return err
+		return diag.Errorf("setting state for attachment %s: %s", d.Id(), err)
 	}
-	return updateResourceDataFromAttachment(d, attachmentResponse, client)
+	if err := updateResourceDataFromAttachment(d, attachmentResponse, client); err != nil {
+		return diag.Errorf("setting state for attachment %s: %s", d.Id(), err)
+	}
+	return nil
 }
 
-func resourceAttachmentUpdate(d *schema.ResourceData, m interface{}) error {
+func resourceAttachmentUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
 	attachmentRequest := attachmentFromResourceData(d)
 	pageId := d.Get("page").(string)
 	data := d.Get("data").(string)
-	_, err := client.UpdateAttachment(attachmentRequest, data, pageId)
+	_, err := client.UpdateAttachment(ctx, attachmentRequest, data, pageId)
 	if err != nil {
-		d.SetId("")
-		return err
+		return diag.Errorf("updating attachment %s on page %s: %s", d.Id(), pageId, err)
 	}
-	return resourceAttachmentRead(d, m)
+	return resourceAttachmentRead(ctx, d, m)
 }
 
-func resourceAttachmentDelete(d *schema.ResourceData, m interface{}) error {
+func resourceAttachmentDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
 	pageId := d.Get("page").(string)
-	err := client.DeleteAttachment(d.Id(), pageId)
+	err := client.DeleteAttachment(ctx, d.Id(), pageId)
 	if err != nil {
-		return err
+		return diag.Errorf("deleting attachment %s: %s", d.Id(), err)
 	}
 	// d.SetId("") is automatically called assuming delete returns no errors
 	return nil

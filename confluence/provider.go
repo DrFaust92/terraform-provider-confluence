@@ -1,6 +1,9 @@
 package confluence
 
 import (
+	"context"
+
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -47,6 +50,7 @@ func Provider() *schema.Provider {
 			"token": {
 				Type:        schema.TypeString,
 				Required:    true,
+				Sensitive:   true,
 				Description: "Confluence API Token for Cloud Confluence or password for Confluence Server",
 				DefaultFunc: schema.EnvDefaultFunc("CONFLUENCE_TOKEN", nil),
 			},
@@ -56,11 +60,11 @@ func Provider() *schema.Provider {
 			"confluence_content":    resourceContent(),
 			"confluence_attachment": resourceAttachment(),
 		},
-		ConfigureFunc: providerConfigure,
+		ConfigureContextFunc: providerConfigure,
 	}
 }
 
-func providerConfigure(d *schema.ResourceData) (interface{}, error) {
+func providerConfigure(_ context.Context, d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 	return NewClient(&NewClientInput{
 		site:             d.Get("site").(string),
 		siteScheme:       d.Get("site_scheme").(string),
