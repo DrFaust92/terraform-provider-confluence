@@ -1,3 +1,4 @@
+// Package confluence implements the Terraform provider for Atlassian Confluence.
 package confluence
 
 import (
