@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 func testClient(t *testing.T, handler http.HandlerFunc) *Client {
@@ -144,5 +145,44 @@ func TestResourceContentErrorsKeepState(t *testing.T) {
 	}
 	if d.Id() != "123" {
 		t.Errorf("a failed read must keep the resource in state, got ID %q", d.Id())
+	}
+}
+
+func TestResourceContentFailedUpdateKeepsPriorValues(t *testing.T) {
+	t.Parallel()
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+	})
+	r := resourceContent()
+	state := &terraform.InstanceState{
+		ID: "123",
+		Attributes: map[string]string{
+			"id":      "123",
+			"type":    "page",
+			"space":   "SPACE",
+			"title":   "page",
+			"body":    "old body",
+			"version": "1",
+			"parent":  "",
+		},
+	}
+	cfg := terraform.NewResourceConfigRaw(map[string]interface{}{
+		"space": "SPACE",
+		"title": "page",
+		"body":  "new body",
+	})
+	diff, err := r.Diff(context.Background(), state, cfg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newState, diags := r.Apply(context.Background(), state, diff, c)
+	if !diags.HasError() {
+		t.Fatal("expected an error")
+	}
+	if newState == nil || newState.ID != "123" {
+		t.Fatalf("a failed update must keep the resource in state, got %v", newState)
+	}
+	if got := newState.Attributes["body"]; got != "old body" {
+		t.Errorf("a failed update must keep the prior body, got %q", got)
 	}
 }
