@@ -96,8 +96,7 @@ func resourceAttachmentUpdate(ctx context.Context, d *schema.ResourceData, m int
 
 func resourceAttachmentDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
-	pageId := d.Get("page").(string)
-	err := client.DeleteAttachment(ctx, d.Id(), pageId)
+	err := client.DeleteAttachment(ctx, d.Id())
 	if err != nil {
 		return diag.Errorf("deleting attachment %s: %s", d.Id(), err)
 	}
@@ -114,10 +113,7 @@ func attachmentFromResourceData(d *schema.ResourceData) *Attachment {
 		},
 		Title: d.Get("title").(string),
 	}
-	version := d.Get("version").(int) // Get returns 0 if unset
-	if version > 0 {
-		result.Version = &Version{Number: version}
-	}
+	result.Version = versionFromResourceData(d)
 	return result
 }
 
@@ -128,11 +124,5 @@ func updateResourceDataFromAttachment(d *schema.ResourceData, attachment *Attach
 		"version":    attachment.Version.Number,
 		"media_type": attachment.Metadata.MediaType,
 	}
-	for k, v := range m {
-		err := d.Set(k, v)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return setResourceData(d, m)
 }

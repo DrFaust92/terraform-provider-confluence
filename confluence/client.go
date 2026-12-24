@@ -107,61 +107,59 @@ func NewClient(input *NewClientInput) *Client {
 
 // GetString uses the client to send a GET request and returns a string
 func (c *Client) GetString(ctx context.Context, path string) (string, error) {
-	body := new(bytes.Buffer)
-	responseBody, err := c.doRaw(ctx, "GET", path, "", body)
+	responseBody, err := c.doRaw(ctx, "GET", path, "", new(bytes.Buffer))
 	if err != nil {
 		return "", err
 	}
-	result := responseBody.String()
-	return result, nil
+	return responseBody.String(), nil
 }
 
 // Get uses the client to send a GET request
 func (c *Client) Get(ctx context.Context, path string, result interface{}) error {
-	body := new(bytes.Buffer)
-	return c.do(ctx, "GET", path, "", body, result)
+	return c.do(ctx, "GET", path, "", new(bytes.Buffer), result)
 }
 
 // Delete uses the client to send a DELETE request
 func (c *Client) Delete(ctx context.Context, path string) error {
-	body := new(bytes.Buffer)
-	return c.do(ctx, "DELETE", path, "", body, nil)
+	return c.do(ctx, "DELETE", path, "", new(bytes.Buffer), nil)
 }
 
 // Post uses the client to send a POST request
 func (c *Client) Post(ctx context.Context, path string, body interface{}, result interface{}) error {
-	b, err := jsonBytesBuffer(body)
-	if err != nil {
-		return err
-	}
-	return c.do(ctx, "POST", path, "application/json", b, result)
+	return c.doJSON(ctx, "POST", path, body, result)
 }
 
 // Put uses the client to send a PUT request
 func (c *Client) Put(ctx context.Context, path string, body interface{}, result interface{}) error {
-	b, err := jsonBytesBuffer(body)
-	if err != nil {
-		return err
-	}
-	return c.do(ctx, "PUT", path, "application/json", b, result)
+	return c.doJSON(ctx, "PUT", path, body, result)
 }
 
 // PostForm uses the client to send a multi-part form POST request
 func (c *Client) PostForm(ctx context.Context, path, filename, body string, result interface{}) error {
-	b, ct, err := formBytesBuffer(filename, body)
-	if err != nil {
-		return err
-	}
-	return c.do(ctx, "POST", path, ct, b, result)
+	return c.doForm(ctx, "POST", path, filename, body, result)
 }
 
 // PutForm uses the client to send a multi-part form PUT request
 func (c *Client) PutForm(ctx context.Context, path, filename, body string, result interface{}) error {
+	return c.doForm(ctx, "PUT", path, filename, body, result)
+}
+
+// doJSON sends body encoded as JSON.
+func (c *Client) doJSON(ctx context.Context, method, path string, body interface{}, result interface{}) error {
+	b, err := jsonBytesBuffer(body)
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, method, path, "application/json", b, result)
+}
+
+// doForm sends body as the file part of a multi-part form.
+func (c *Client) doForm(ctx context.Context, method, path, filename, body string, result interface{}) error {
 	b, ct, err := formBytesBuffer(filename, body)
 	if err != nil {
 		return err
 	}
-	return c.do(ctx, "PUT", path, ct, b, result)
+	return c.do(ctx, method, path, ct, b, result)
 }
 
 func jsonBytesBuffer(body interface{}) (*bytes.Buffer, error) {

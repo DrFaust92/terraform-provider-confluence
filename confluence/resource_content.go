@@ -125,10 +125,7 @@ func contentFromResourceData(d *schema.ResourceData) *Content {
 		},
 		Title: d.Get("title").(string),
 	}
-	version := d.Get("version").(int) // Get returns 0 if unset
-	if version > 0 {
-		result.Version = &Version{Number: version}
-	}
+	result.Version = versionFromResourceData(d)
 	parent := d.Get("parent").(string)
 	if parent != "" {
 		result.Ancestors = []*Content{
@@ -154,14 +151,11 @@ func updateResourceDataFromContent(d *schema.ResourceData, content *Content, cli
 	if len(content.Ancestors) > 1 {
 		m["parent"] = content.Ancestors[len(content.Ancestors)-1].Id
 	}
-	for k, v := range m {
-		err := d.Set(k, v)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return setResourceData(d, m)
 }
+
+// macroIDRegexp matches macro-id attributes, which change on every page update.
+var macroIDRegexp = regexp.MustCompile(` *ac:macro-id="[\w\d\-]*" *`)
 
 // Body was showing as requiring changes when there weren't any. It appears there
 // are some whitespace differences between the old and new. This supresses the
@@ -171,9 +165,8 @@ func resourceContentDiffBody(k, old, new string, d *schema.ResourceData) bool {
 	new = strings.TrimSpace(new)
 
 	// Ignore macro-id which changes on page update
-	reg := regexp.MustCompile(` *ac:macro-id="[\w\d\-]*" *`)
-	old = reg.ReplaceAllString(old, "${1}")
-	new = reg.ReplaceAllString(new, "${1}")
+	old = macroIDRegexp.ReplaceAllString(old, "${1}")
+	new = macroIDRegexp.ReplaceAllString(new, "${1}")
 	return old == new
 
 }

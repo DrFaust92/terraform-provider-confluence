@@ -75,9 +75,5 @@ func (c *Client) UpdateContent(ctx context.Context, content *Content) (*Content,
 }
 
 func (c *Client) DeleteContent(ctx context.Context, id string) error {
-	path := fmt.Sprintf("/rest/api/content/%s", id)
-	if err := c.Delete(ctx, path); err != nil {
-		return err
-	}
-	return nil
+	return c.Delete(ctx, fmt.Sprintf("/rest/api/content/%s", id))
 }

@@ -71,17 +71,9 @@ func (c *Client) GetAttachmentBody(ctx context.Context, attachment *Attachment) 
 	if attachment.Links == nil || attachment.Links.Download == "" {
 		return "", fmt.Errorf("attachment %s has no download link", attachment.Id)
 	}
-	result, err := c.GetString(ctx, attachment.Links.Download)
-	if err != nil {
-		return "", err
-	}
-	return result, nil
+	return c.GetString(ctx, attachment.Links.Download)
 }
 
-func (c *Client) DeleteAttachment(ctx context.Context, id, pageId string) error {
-	path := fmt.Sprintf("/rest/api/content/%s", id)
-	if err := c.Delete(ctx, path); err != nil {
-		return err
-	}
-	return nil
+func (c *Client) DeleteAttachment(ctx context.Context, id string) error {
+	return c.DeleteContent(ctx, id)
 }
