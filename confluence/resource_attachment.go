@@ -89,6 +89,8 @@ func resourceAttachmentUpdate(ctx context.Context, d *schema.ResourceData, m int
 	data := d.Get("data").(string)
 	_, err := client.UpdateAttachment(ctx, attachmentRequest, data, pageId)
 	if err != nil {
+		// Keep the prior state values: the change was not applied.
+		d.Partial(true)
 		return diag.Errorf("updating attachment %s on page %s: %s", d.Id(), pageId, err)
 	}
 	return resourceAttachmentRead(ctx, d, m)

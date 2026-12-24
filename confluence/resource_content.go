@@ -95,6 +95,8 @@ func resourceContentUpdate(ctx context.Context, d *schema.ResourceData, m interf
 	contentRequest := contentFromResourceData(d)
 	_, err := client.UpdateContent(ctx, contentRequest)
 	if err != nil {
+		// Keep the prior state values: the change was not applied.
+		d.Partial(true)
 		return diag.Errorf("updating content %s: %s", d.Id(), err)
 	}
 	return resourceContentRead(ctx, d, m)
