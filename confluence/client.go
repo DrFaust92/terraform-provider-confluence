@@ -2,7 +2,9 @@ package confluence
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -10,7 +12,13 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+// maxErrorBodyLen caps how much of an undecodable error response is included
+// in an error message.
+const maxErrorBodyLen = 1024
 
 // Client provides a connection to the Confluence API
 type Client struct {
@@ -18,6 +26,8 @@ type Client struct {
 	baseURL   *url.URL
 	basePath  string
 	publicURL *url.URL
+	user      string
+	token     string
 }
 
 // NewClientInput provides information to connect to the Confluence API
@@ -43,6 +53,26 @@ type ErrorResponse struct {
 	Message string `json:"message,omitempty"`
 }
 
+// APIError is returned when the Confluence API responds with an unexpected
+// HTTP status code.
+type APIError struct {
+	StatusCode int
+	Status     string
+	Method     string
+	Path       string
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("%s\n\n%s %s\n\n%s", e.Status, e.Method, e.Path, e.Message)
+}
+
+// isNotFound reports whether err is an API error with HTTP status 404.
+func isNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
+
 // NewClient returns an authenticated client ready to use
 func NewClient(input *NewClientInput) *Client {
 	publicURL := url.URL{
@@ -63,7 +93,6 @@ func NewClient(input *NewClientInput) *Client {
 		Scheme: input.siteScheme,
 		Host:   input.site,
 	}
-	baseURL.User = url.UserPassword(input.user, input.token)
 	return &Client{
 		client: &http.Client{
 			Timeout: time.Second * 10,
@@ -71,13 +100,15 @@ func NewClient(input *NewClientInput) *Client {
 		baseURL:   &baseURL,
 		basePath:  basePath,
 		publicURL: &publicURL,
+		user:      input.user,
+		token:     input.token,
 	}
 }
 
 // GetString uses the client to send a GET request and returns a string
-func (c *Client) GetString(path string) (string, error) {
+func (c *Client) GetString(ctx context.Context, path string) (string, error) {
 	body := new(bytes.Buffer)
-	responseBody, err := c.doRaw("GET", path, "", body)
+	responseBody, err := c.doRaw(ctx, "GET", path, "", body)
 	if err != nil {
 		return "", err
 	}
@@ -86,51 +117,51 @@ func (c *Client) GetString(path string) (string, error) {
 }
 
 // Get uses the client to send a GET request
-func (c *Client) Get(path string, result interface{}) error {
+func (c *Client) Get(ctx context.Context, path string, result interface{}) error {
 	body := new(bytes.Buffer)
-	return c.do("GET", path, "", body, result)
+	return c.do(ctx, "GET", path, "", body, result)
 }
 
 // Delete uses the client to send a DELETE request
-func (c *Client) Delete(path string) error {
+func (c *Client) Delete(ctx context.Context, path string) error {
 	body := new(bytes.Buffer)
-	return c.do("DELETE", path, "", body, nil)
+	return c.do(ctx, "DELETE", path, "", body, nil)
 }
 
 // Post uses the client to send a POST request
-func (c *Client) Post(path string, body interface{}, result interface{}) error {
+func (c *Client) Post(ctx context.Context, path string, body interface{}, result interface{}) error {
 	b, err := jsonBytesBuffer(body)
 	if err != nil {
 		return err
 	}
-	return c.do("POST", path, "application/json", b, result)
+	return c.do(ctx, "POST", path, "application/json", b, result)
 }
 
 // Put uses the client to send a PUT request
-func (c *Client) Put(path string, body interface{}, result interface{}) error {
+func (c *Client) Put(ctx context.Context, path string, body interface{}, result interface{}) error {
 	b, err := jsonBytesBuffer(body)
 	if err != nil {
 		return err
 	}
-	return c.do("PUT", path, "application/json", b, result)
+	return c.do(ctx, "PUT", path, "application/json", b, result)
 }
 
 // PostForm uses the client to send a multi-part form POST request
-func (c *Client) PostForm(path, filename, body string, result interface{}) error {
+func (c *Client) PostForm(ctx context.Context, path, filename, body string, result interface{}) error {
 	b, ct, err := formBytesBuffer(filename, body)
 	if err != nil {
 		return err
 	}
-	return c.do("POST", path, ct, b, result)
+	return c.do(ctx, "POST", path, ct, b, result)
 }
 
 // PutForm uses the client to send a multi-part form PUT request
-func (c *Client) PutForm(path, filename, body string, result interface{}) error {
+func (c *Client) PutForm(ctx context.Context, path, filename, body string, result interface{}) error {
 	b, ct, err := formBytesBuffer(filename, body)
 	if err != nil {
 		return err
 	}
-	return c.do("PUT", path, ct, b, result)
+	return c.do(ctx, "PUT", path, ct, b, result)
 }
 
 func jsonBytesBuffer(body interface{}) (*bytes.Buffer, error) {
@@ -168,34 +199,50 @@ func formBytesBuffer(filename, body string) (*bytes.Buffer, string, error) {
 	return bodyBytes, writer.FormDataContentType(), nil
 }
 
-func (c *Client) do(method, path, contentType string, body *bytes.Buffer, result interface{}) error {
-	responseBody, err := c.doRaw(method, path, contentType, body)
+func (c *Client) do(ctx context.Context, method, path, contentType string, body *bytes.Buffer, result interface{}) error {
+	responseBody, err := c.doRaw(ctx, method, path, contentType, body)
 	if err != nil {
 		return err
 	}
-	return bytesBufferJSON(responseBody, result)
+	if err := bytesBufferJSON(responseBody, result); err != nil {
+		return fmt.Errorf("decoding response to %s %s: %w", method, c.basePath+path, err)
+	}
+	return nil
 }
 
-// do uses the client to send a specified request
-func (c *Client) doRaw(method, path, contentType string, body *bytes.Buffer) (*bytes.Buffer, error) {
+// doRaw uses the client to send a specified request
+func (c *Client) doRaw(ctx context.Context, method, path, contentType string, body *bytes.Buffer) (*bytes.Buffer, error) {
 	fullPath := c.basePath + path
 	u, err := c.baseURL.Parse(fullPath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parsing request path %q: %w", fullPath, err)
 	}
-	req, err := http.NewRequest(method, u.String(), body)
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("creating %s %s request: %w", method, fullPath, err)
+	}
+	// Only send credentials to the configured API host.
+	if u.Scheme == c.baseURL.Scheme && u.Host == c.baseURL.Host {
+		req.SetBasicAuth(c.user, c.token)
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Add("X-Atlassian-Token", "nocheck")
+	tflog.Debug(ctx, "Sending Confluence API request", map[string]any{
+		"method": method,
+		"path":   fullPath,
+	})
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s %s: %w", method, fullPath, err)
 	}
 	defer resp.Body.Close()
+	tflog.Debug(ctx, "Received Confluence API response", map[string]any{
+		"method": method,
+		"path":   fullPath,
+		"status": resp.StatusCode,
+	})
 	expectedStatusCode := map[string]int{
 		"POST":   200,
 		"PUT":    200,
@@ -203,24 +250,37 @@ func (c *Client) doRaw(method, path, contentType string, body *bytes.Buffer) (*b
 		"DELETE": 204,
 	}
 	if resp.StatusCode != expectedStatusCode[method] {
-		var responseBody string
-		var errResponse ErrorResponse
-		err = json.NewDecoder(resp.Body).Decode(&errResponse)
-		if err != nil {
-			responseBody = "Could not decode error"
-		} else {
-			responseBody = errResponse.String()
+		return nil, &APIError{
+			StatusCode: resp.StatusCode,
+			Status:     resp.Status,
+			Method:     method,
+			Path:       fullPath,
+			Message:    errorMessage(resp.Body),
 		}
-		s := body.String()
-		return nil, fmt.Errorf("%s\n\n%s %s\n%s\n\n%s",
-			resp.Status, method, fullPath, s, responseBody)
 	}
 	result := new(bytes.Buffer)
 	_, err = result.ReadFrom(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading response to %s %s: %w", method, fullPath, err)
 	}
 	return result, nil
+}
+
+// errorMessage describes an error response body. It decodes the Confluence
+// error format when possible and otherwise returns the raw body, truncated.
+func errorMessage(r io.Reader) string {
+	raw, err := io.ReadAll(io.LimitReader(r, maxErrorBodyLen+1))
+	if err != nil {
+		return fmt.Sprintf("could not read error response: %s", err)
+	}
+	var errResponse ErrorResponse
+	if err := json.Unmarshal(raw, &errResponse); err == nil {
+		return errResponse.String()
+	}
+	if len(raw) > maxErrorBodyLen {
+		return string(raw[:maxErrorBodyLen]) + "... (truncated)"
+	}
+	return string(raw)
 }
 
 func (e *ErrorResponse) String() string {

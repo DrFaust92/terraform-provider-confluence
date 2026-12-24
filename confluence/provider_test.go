@@ -1,6 +1,7 @@
 package confluence
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -61,12 +62,12 @@ func confluenceDestroyHelper(s *terraform.State, client *Client) error {
 		id := r.Primary.ID
 		switch r.Type {
 		case "confluence_content":
-			_, err := client.GetContent(id)
+			_, err := client.GetContent(context.Background(), id)
 			if err == nil {
 				return fmt.Errorf("Content still exists. id: %s", id)
 			}
 		case "confluence_attachment":
-			_, err := client.GetAttachment(id)
+			_, err := client.GetAttachment(context.Background(), id)
 			if err == nil {
 				return fmt.Errorf("Attachment still exists. id: %s", id)
 			}
@@ -82,12 +83,12 @@ func confluenceExistsHelper(s *terraform.State, client *Client) error {
 		id := r.Primary.ID
 		switch r.Type {
 		case "confluence_content":
-			_, err := client.GetContent(id)
+			_, err := client.GetContent(context.Background(), id)
 			if err != nil {
 				return fmt.Errorf("Received an error retrieving content %s", err)
 			}
 		case "confluence_attachment":
-			_, err := client.GetAttachment(id)
+			_, err := client.GetAttachment(context.Background(), id)
 			if err != nil {
 				return fmt.Errorf("Received an error retrieving attachment %s", err)
 			}

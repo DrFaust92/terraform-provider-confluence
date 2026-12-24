@@ -1,19 +1,22 @@
 package confluence
 
 import (
+	"context"
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceContent() *schema.Resource {
 	return &schema.Resource{
-		Create: resourceContentCreate,
-		Read:   resourceContentRead,
-		Update: resourceContentUpdate,
-		Delete: resourceContentDelete,
+		CreateContext: resourceContentCreate,
+		ReadContext:   resourceContentRead,
+		UpdateContext: resourceContentUpdate,
+		DeleteContext: resourceContentDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -58,43 +61,50 @@ func resourceContent() *schema.Resource {
 	}
 }
 
-func resourceContentCreate(d *schema.ResourceData, m interface{}) error {
+func resourceContentCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
 	contentRequest := contentFromResourceData(d)
-	contentResponse, err := client.CreateContent(contentRequest)
+	contentResponse, err := client.CreateContent(ctx, contentRequest)
 	if err != nil {
-		return err
+		return diag.Errorf("creating content %q in space %s: %s", contentRequest.Title, contentRequest.Space.Key, err)
 	}
 	d.SetId(contentResponse.Id)
-	return resourceContentRead(d, m)
+	tflog.Info(ctx, "Created Confluence content", map[string]any{"id": d.Id()})
+	return resourceContentRead(ctx, d, m)
 }
 
-func resourceContentRead(d *schema.ResourceData, m interface{}) error {
+func resourceContentRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
-	contentResponse, err := client.GetContent(d.Id())
+	contentResponse, err := client.GetContent(ctx, d.Id())
 	if err != nil {
-		d.SetId("")
-		return err
+		if isNotFound(err) && !d.IsNewResource() {
+			tflog.Warn(ctx, "Confluence content not found, removing from state", map[string]any{"id": d.Id()})
+			d.SetId("")
+			return nil
+		}
+		return diag.Errorf("reading content %s: %s", d.Id(), err)
 	}
-	return updateResourceDataFromContent(d, contentResponse, client)
+	if err := updateResourceDataFromContent(d, contentResponse, client); err != nil {
+		return diag.Errorf("setting state for content %s: %s", d.Id(), err)
+	}
+	return nil
 }
 
-func resourceContentUpdate(d *schema.ResourceData, m interface{}) error {
+func resourceContentUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
 	contentRequest := contentFromResourceData(d)
-	_, err := client.UpdateContent(contentRequest)
+	_, err := client.UpdateContent(ctx, contentRequest)
 	if err != nil {
-		d.SetId("")
-		return err
+		return diag.Errorf("updating content %s: %s", d.Id(), err)
 	}
-	return resourceContentRead(d, m)
+	return resourceContentRead(ctx, d, m)
 }
 
-func resourceContentDelete(d *schema.ResourceData, m interface{}) error {
+func resourceContentDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
-	err := client.DeleteContent(d.Id())
+	err := client.DeleteContent(ctx, d.Id())
 	if err != nil {
-		return err
+		return diag.Errorf("deleting content %s: %s", d.Id(), err)
 	}
 	// d.SetId("") is automatically called assuming delete returns no errors
 	return nil
