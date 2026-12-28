@@ -104,7 +104,7 @@ func resourceContentUpdate(ctx context.Context, d *schema.ResourceData, m interf
 
 func resourceContentDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*Client)
-	err := client.DeleteContent(ctx, d.Id())
+	err := client.DeleteContent(ctx, d.Id(), d.Get("type").(string))
 	if err != nil {
 		return diag.Errorf("deleting content %s: %s", d.Id(), err)
 	}
@@ -128,15 +128,7 @@ func contentFromResourceData(d *schema.ResourceData) *Content {
 		Title: d.Get("title").(string),
 	}
 	result.Version = versionFromResourceData(d)
-	parent := d.Get("parent").(string)
-	if parent != "" {
-		result.Ancestors = []*Content{
-			{
-				Id:   parent,
-				Type: "page",
-			},
-		}
-	}
+	result.Parent = d.Get("parent").(string)
 	return result
 }
 
@@ -150,8 +142,8 @@ func updateResourceDataFromContent(d *schema.ResourceData, content *Content, cli
 		"version": content.Version.Number,
 		"url":     client.URL(content.Links.Context + content.Links.WebUI),
 	}
-	if len(content.Ancestors) > 1 {
-		m["parent"] = content.Ancestors[len(content.Ancestors)-1].Id
+	if content.Parent != "" {
+		m["parent"] = content.Parent
 	}
 	return setResourceData(d, m)
 }

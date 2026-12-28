@@ -59,6 +59,9 @@ func (c *Client) UpdateAttachment(ctx context.Context, attachment *Attachment, d
 }
 
 func (c *Client) GetAttachment(ctx context.Context, id string) (*Attachment, error) {
+	if c.v2 {
+		return c.getAttachmentV2(ctx, id)
+	}
 	var response Attachment
 	path := fmt.Sprintf("/rest/api/content/%s?expand=version", id)
 	if err := c.Get(ctx, path, &response); err != nil {
@@ -75,5 +78,8 @@ func (c *Client) GetAttachmentBody(ctx context.Context, attachment *Attachment) 
 }
 
 func (c *Client) DeleteAttachment(ctx context.Context, id string) error {
-	return c.DeleteContent(ctx, id)
+	if c.v2 {
+		return c.deleteAttachmentV2(ctx, id)
+	}
+	return c.DeleteContent(ctx, id, "attachment")
 }

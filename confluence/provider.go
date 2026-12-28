@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 // Provider returns the ResourceProvider for Confluence
@@ -54,6 +55,13 @@ func Provider() *schema.Provider {
 				Description: "Confluence API Token for Cloud Confluence or password for Confluence Server",
 				DefaultFunc: schema.EnvDefaultFunc("CONFLUENCE_TOKEN", nil),
 			},
+			"api_version": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				Description:  "REST API version for content: v1 or v2. Defaults to v2 for <name>.atlassian.net sites (Confluence Cloud) and v1 otherwise (Server and Data Center). Set v2 for a Cloud site on a custom domain.",
+				DefaultFunc:  schema.EnvDefaultFunc("CONFLUENCE_API_VERSION", ""),
+				ValidateFunc: validation.StringInSlice([]string{"", "v1", "v2"}, false),
+			},
 		},
 		DataSourcesMap: map[string]*schema.Resource{},
 		ResourcesMap: map[string]*schema.Resource{
@@ -73,5 +81,6 @@ func providerConfigure(_ context.Context, d *schema.ResourceData) (interface{}, 
 		context:          d.Get("context").(string),
 		token:            d.Get("token").(string),
 		user:             d.Get("user").(string),
+		apiVersion:       d.Get("api_version").(string),
 	}), nil
 }
