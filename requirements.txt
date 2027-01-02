@@ -5,5 +5,5 @@ Markdown==3.11.5
 MarkupSafe==3.0.4
 mkdocs==1.6.1
 PyYAML==6.0.5
-six==1.14.0
+six==1.17.0
 tornado==6.6.2
