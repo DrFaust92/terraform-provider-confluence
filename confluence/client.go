@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -28,6 +29,12 @@ type Client struct {
 	publicURL *url.URL
 	user      string
 	token     string
+	// v2 selects the Confluence Cloud REST API v2 for content.
+	v2 bool
+
+	spaceMu   sync.Mutex
+	spaceIDs  map[string]string // space key -> ID
+	spaceKeys map[string]string // space ID -> key
 }
 
 // NewClientInput provides information to connect to the Confluence API
@@ -39,6 +46,8 @@ type NewClientInput struct {
 	context          string
 	user             string
 	token            string
+	// apiVersion is "v1", "v2", or "" to pick v2 for atlassian.net sites.
+	apiVersion string
 }
 
 // ErrorResponse describes why a request failed
@@ -51,6 +60,13 @@ type ErrorResponse struct {
 		Successful bool     `json:"successful,omitempty"`
 	} `json:"data,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Errors is the v2 error format.
+	Errors []struct {
+		Status int    `json:"status,omitempty"`
+		Code   string `json:"code,omitempty"`
+		Title  string `json:"title,omitempty"`
+		Detail string `json:"detail,omitempty"`
+	} `json:"errors,omitempty"`
 }
 
 // APIError is returned when the Confluence API responds with an unexpected
@@ -86,8 +102,16 @@ func NewClient(input *NewClientInput) *Client {
 	basePath := input.context
 
 	// Default to /wiki if using Confluence Cloud`
-	if strings.HasSuffix(input.site, ".atlassian.net") {
+	cloud := strings.HasSuffix(input.site, ".atlassian.net")
+	if cloud {
 		basePath = "/wiki"
+	}
+	v2 := cloud
+	switch input.apiVersion {
+	case "v1":
+		v2 = false
+	case "v2":
+		v2 = true
 	}
 	baseURL := url.URL{
 		Scheme: input.siteScheme,
@@ -102,6 +126,9 @@ func NewClient(input *NewClientInput) *Client {
 		publicURL: &publicURL,
 		user:      input.user,
 		token:     input.token,
+		v2:        v2,
+		spaceIDs:  map[string]string{},
+		spaceKeys: map[string]string{},
 	}
 }
 
@@ -241,13 +268,7 @@ func (c *Client) doRaw(ctx context.Context, method, path, contentType string, bo
 		"path":   fullPath,
 		"status": resp.StatusCode,
 	})
-	expectedStatusCode := map[string]int{
-		"POST":   200,
-		"PUT":    200,
-		"GET":    200,
-		"DELETE": 204,
-	}
-	if resp.StatusCode != expectedStatusCode[method] {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
 			Status:     resp.Status,
@@ -272,7 +293,7 @@ func errorMessage(r io.Reader) string {
 		return fmt.Sprintf("could not read error response: %s", err)
 	}
 	var errResponse ErrorResponse
-	if err := json.Unmarshal(raw, &errResponse); err == nil {
+	if err := json.Unmarshal(raw, &errResponse); err == nil && (errResponse.Message != "" || len(errResponse.Errors) > 0) {
 		return errResponse.String()
 	}
 	if len(raw) > maxErrorBodyLen {
@@ -282,6 +303,20 @@ func errorMessage(r io.Reader) string {
 }
 
 func (e *ErrorResponse) String() string {
+	if len(e.Errors) > 0 {
+		lines := make([]string, 0, len(e.Errors))
+		for _, err := range e.Errors {
+			line := err.Title
+			if err.Detail != "" {
+				line += ": " + err.Detail
+			}
+			if err.Code != "" {
+				line += " (" + err.Code + ")"
+			}
+			lines = append(lines, line)
+		}
+		return strings.Join(lines, "\n")
+	}
 	d := e.Data
 	var errorsString string
 	if len(d.Errors) > 0 {

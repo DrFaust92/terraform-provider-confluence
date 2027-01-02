@@ -66,3 +66,13 @@ Static credentials must be passed to the provider block.
   Confluence Server, this is the password of the user. This can also be set via
   the `CONFLUENCE_TOKEN` environment variable. For Cloud token details, see
   [Manage your account](https://id.atlassian.com/manage/api-tokens).
+
+- `api_version` - (Optional) The REST API version used for pages, blog posts
+  and attachments: `v1` or `v2`. Defaults to `v2` for `*.atlassian.net` sites
+  (Confluence Cloud removed the v1 content endpoints in December 2026) and `v1`
+  otherwise (Confluence Server and Data Center). Set `v2` for a Cloud site on a
+  custom domain. Attachment uploads always use v1, because v2 has none. Scoped
+  Cloud API tokens need the `read:page:confluence`, `write:page:confluence`,
+  `delete:page:confluence`, `read:space:confluence`,
+  `read:attachment:confluence` and `delete:attachment:confluence` scopes. This
+  can also be set via the `CONFLUENCE_API_VERSION` environment variable.
