@@ -10,6 +10,7 @@ import (
 
 type v2Attachment struct {
 	ID           string     `json:"id"`
+	Status       string     `json:"status"`
 	Title        string     `json:"title"`
 	MediaType    string     `json:"mediaType"`
 	Version      *v2Version `json:"version"`
@@ -21,7 +22,11 @@ type v2Attachment struct {
 
 func (c *Client) getAttachmentV2(ctx context.Context, id string) (*Attachment, error) {
 	var response v2Attachment
-	if err := c.Get(ctx, v2Path+"/attachments/"+url.PathEscape(id), &response); err != nil {
+	path := v2Path + "/attachments/" + url.PathEscape(id)
+	if err := c.Get(ctx, path, &response); err != nil {
+		return nil, err
+	}
+	if err := c.checkStatusV2(path, response.Status); err != nil {
 		return nil, err
 	}
 	attachment := &Attachment{
