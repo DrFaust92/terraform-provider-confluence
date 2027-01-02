@@ -69,10 +69,12 @@ Static credentials must be passed to the provider block.
 
 - `api_version` - (Optional) The REST API version used for pages, blog posts
   and attachments: `v1` or `v2`. Defaults to `v2` for `*.atlassian.net` sites
-  (Confluence Cloud removed the v1 content endpoints in December 2026) and `v1`
+  (Confluence Cloud, where the v1 content endpoints are deprecated) and `v1`
   otherwise (Confluence Server and Data Center). Set `v2` for a Cloud site on a
   custom domain. Attachment uploads always use v1, because v2 has none. Scoped
   Cloud API tokens need the `read:page:confluence`, `write:page:confluence`,
   `delete:page:confluence`, `read:space:confluence`,
-  `read:attachment:confluence` and `delete:attachment:confluence` scopes. This
+  `read:attachment:confluence` and `delete:attachment:confluence` scopes, and
+  `write:attachment:confluence` and `read:content-details:confluence` to upload
+  attachments. This
   can also be set via the `CONFLUENCE_API_VERSION` environment variable.

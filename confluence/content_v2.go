@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// Confluence Cloud REST API v2. Cloud removed the v1 content endpoints in
-// December 2026 (they answer 410 Gone); Server and Data Center only offer v1.
+// Confluence Cloud REST API v2. The v1 content endpoints are deprecated on
+// Cloud and can answer 410 Gone; Server and Data Center only offer v1.
 
 const v2Path = "/api/v2"
 
@@ -98,17 +98,26 @@ func (c *Client) getContentV2(ctx context.Context, id string) (*Content, error) 
 	if err != nil {
 		return nil, err
 	}
-	// v1 did not return trashed content by default; keep treating it as gone.
-	if response.Status != "" && response.Status != "current" && response.Status != "draft" {
-		return nil, &APIError{
-			StatusCode: http.StatusNotFound,
-			Status:     "404 Not Found",
-			Method:     "GET",
-			Path:       c.basePath + path,
-			Message:    fmt.Sprintf("content has status %q", response.Status),
-		}
+	if err := c.checkStatusV2(path, response.Status); err != nil {
+		return nil, err
 	}
 	return c.contentFromV2(ctx, contentType, &response)
+}
+
+// checkStatusV2 returns a 404 error for content that is in the trash, archived
+// or deleted: v2 returns it, while v1 did not by default.
+func (c *Client) checkStatusV2(path, status string) error {
+	switch status {
+	case "", "current", "draft":
+		return nil
+	}
+	return &APIError{
+		StatusCode: http.StatusNotFound,
+		Status:     "404 Not Found",
+		Method:     "GET",
+		Path:       c.basePath + path,
+		Message:    fmt.Sprintf("content has status %q", status),
+	}
 }
 
 func (c *Client) updateContentV2(ctx context.Context, content *Content) (*Content, error) {

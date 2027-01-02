@@ -284,3 +284,18 @@ func TestDeleteAttachmentV2(t *testing.T) {
 		t.Errorf("err = %v, called = %t", err, called)
 	}
 }
+
+func TestResourceAttachmentV2TrashedRemovesFromState(t *testing.T) {
+	t.Parallel()
+	c := testClientV2(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"att9","status":"trashed","title":"a.txt","version":{"number":1},"downloadLink":"/download/attachments/1/a.txt"}`))
+	})
+	d := schema.TestResourceDataRaw(t, resourceAttachment().Schema, map[string]interface{}{})
+	d.SetId("att9")
+	if diags := resourceAttachmentRead(context.Background(), d, c); diags.HasError() {
+		t.Fatalf("unexpected error: %v", diags)
+	}
+	if d.Id() != "" {
+		t.Errorf("expected a trashed attachment to be removed from state, got ID %q", d.Id())
+	}
+}
