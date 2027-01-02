@@ -3,18 +3,12 @@ layout: "confluence"
 page_title: "Provider: Confluence"
 sidebar_current: "docs-confluence-index"
 description: |-
-  The Confluence provider is used to interact with Confluence.
-  It can automate the publishing of content and is often used to publish
-  information about other resources created in terraform.
+  Publish Confluence pages, blog posts and attachments with Terraform, on Confluence Cloud, Server and Data Center.
 ---
 
 # Confluence Provider
 
-The Confluence provider is used to interact with the Confluence. The
-provider needs to be configured with the proper credentials before it can be
-used.
-
-Use the navigation to the left to read about the available data sources.
+Publishes [Confluence](https://www.atlassian.com/software/confluence) pages, blog posts and attachments. It is often used to document other resources created with Terraform. Works with Confluence Cloud, Server and Data Center.
 
 ## Example Usage
 
@@ -25,7 +19,7 @@ provider "confluence" {
   token = "my-token"
 }
 
-resource confluence_content "default" {
+resource "confluence_content" "default" {
   space = "MYSPACE"
   title = "Example Page"
   body  = "<p>This page was built with Terraform</p>"
