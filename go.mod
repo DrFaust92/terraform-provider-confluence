@@ -3,7 +3,7 @@ module github.com/chesshacker/terraform-provider-confluence
 go 1.26.10
 
 require (
-	github.com/hashicorp/terraform-plugin-log v0.10.0
+	github.com/hashicorp/terraform-plugin-log v0.11.0
 	github.com/hashicorp/terraform-plugin-sdk/v2 v2.40.1
 )
 
